@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import glob
 import shutil
 import subprocess
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from .distro import DistroFamily, detect_distribution, get_package_manager
@@ -54,17 +56,14 @@ class DependencyChecker:
         )
 
     def check_proton(self) -> BackendStatus:
-        # Proton is usually under Steam
         candidates = [
-            Path.home() / ".steam/steam/steamapps/common/Proton*",
-            Path.home() / ".local/share/Steam/steamapps/common/Proton*",
+            str(Path.home() / ".steam/steam/steamapps/common/Proton*"),
+            str(Path.home() / ".local/share/Steam/steamapps/common/Proton*"),
         ]
-        # Simple presence check
         found = False
         version = None
         for pattern in candidates:
-            import glob
-            matches = glob.glob(str(pattern))
+            matches = glob.glob(pattern)
             if matches:
                 found = True
                 version = Path(matches[0]).name
@@ -99,7 +98,6 @@ class DependencyChecker:
                 ],
             )
         version = self._run_version([waydroid, "--version"]) or self._run_version([waydroid, "status"])
-        # Check container status
         status_out = self._run([waydroid, "status"]) or ""
         running = "RUNNING" in status_out.upper() or "Container: RUNNING" in status_out
         msg = f"Waydroid {version or 'found'}"
@@ -124,7 +122,7 @@ class DependencyChecker:
                 name="Darling",
                 available=False,
                 message="Darling is not installed.",
-                can_install=False,  # Usually built from source / special packages
+                can_install=False,
                 limitations=[
                     "Darling is an incomplete macOS compatibility layer.",
                     "Many macOS applications will not run.",
@@ -164,6 +162,5 @@ class DependencyChecker:
     def _run_version(cmd: list) -> Optional[str]:
         out = DependencyChecker._run(cmd)
         if out:
-            # Take first line, clean
             return out.splitlines()[0].strip()[:80]
         return None
