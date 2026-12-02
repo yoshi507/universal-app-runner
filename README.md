@@ -1,2 +1,5 @@
-# universal-app-runner
-Universal App Runner (UAR) - Unified compatibility and application management platform for Linux. Install and launch Windows, macOS, and Android applications with automatic backend handling (Wine, Darling, Waydroid).
+# Universal App Runner (UAR)
+
+**Unified compatibility and application management platform for Linux.**
+
+See the full README in the repository after push – this is a placeholder during bulk upload.
