@@ -55,7 +55,7 @@ cat > "$BUILD/usr/share/icons/hicolor/scalable/apps/universal-app-runner.svg" <<
 </svg>
 SVG
 
-# Control file
+# Control file — only real UAR runtime deps; backends are optional (Suggests)
 INSTALLED_SIZE=$(du -sk "$BUILD" | cut -f1)
 cat > "$BUILD/DEBIAN/control" << CTRL
 Package: $PKG_NAME
@@ -64,10 +64,15 @@ Section: utils
 Priority: optional
 Architecture: $ARCH
 Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-3.0, libgtk-3-0
+Suggests: wine, wine64, winetricks, waydroid
 Maintainer: Universal App Runner contributors <noreply@example.com>
 Description: Universal App Runner - compatibility application manager
  Unified platform for installing and launching Windows (Wine),
  Android (Waydroid) and limited macOS (Darling) applications on Linux.
+ .
+ Wine, Waydroid and Darling are NOT hard dependencies. UAR installs
+ only its own runtime packages; it offers to install compatibility
+ backends when you open a matching installer (.exe, .apk, .dmg, etc.).
 Installed-Size: $INSTALLED_SIZE
 CTRL
 
