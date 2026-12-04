@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from .distro import DistroFamily, detect_distribution, get_package_manager
 
@@ -22,6 +22,7 @@ class BackendStatus:
     can_install: bool = False
     install_packages: List[str] = field(default_factory=list)
     limitations: List[str] = field(default_factory=list)
+    setup_notes: List[str] = field(default_factory=list)
 
 
 class DependencyChecker:
@@ -96,6 +97,10 @@ class DependencyChecker:
                     "Best with Wayland session.",
                     "Not all Android apps work.",
                 ],
+                setup_notes=[
+                    "After install you may need: sudo waydroid init",
+                    "Then: waydroid session start",
+                ],
             )
         version = self._run_version([waydroid, "--version"]) or self._run_version([waydroid, "status"])
         status_out = self._run([waydroid, "status"]) or ""
@@ -113,6 +118,10 @@ class DependencyChecker:
                 "Kernel and session requirements apply.",
                 "Some APKs (especially with native code or Google services) may fail.",
             ],
+            setup_notes=[] if running else [
+                "Start the session: waydroid session start",
+                "First-time setup may require: sudo waydroid init",
+            ],
         )
 
     def check_darling(self) -> BackendStatus:
@@ -123,10 +132,15 @@ class DependencyChecker:
                 available=False,
                 message="Darling is not installed.",
                 can_install=False,
+                install_packages=[],
                 limitations=[
                     "Darling is an incomplete macOS compatibility layer.",
                     "Many macOS applications will not run.",
-                    "Installation is non-trivial on most distributions.",
+                    "Installation is non-trivial on most distributions (often built from source).",
+                ],
+                setup_notes=[
+                    "See https://github.com/darlinghq/darling for build/install instructions.",
+                    "UAR will not claim a successful macOS install when Darling cannot run the app.",
                 ],
             )
         version = self._run_version([darling, "--version"])
@@ -149,6 +163,26 @@ class DependencyChecker:
             "waydroid": self.check_waydroid(),
             "darling": self.check_darling(),
         }
+
+    def install_packages(self, packages: List[str]) -> Tuple[bool, str]:
+        """Install packages via the distro package manager (pkexec). Never silent."""
+        if not packages:
+            return False, "No packages specified."
+        cmd = self.pm.install_command(packages, as_root=True)
+        if not cmd:
+            return False, "No supported package manager found for this distribution."
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+            if r.returncode == 0:
+                return True, f"Installed: {', '.join(packages)}"
+            err = (r.stderr or r.stdout or "").strip() or f"exit code {r.returncode}"
+            return False, err
+        except subprocess.TimeoutExpired:
+            return False, "Package installation timed out."
+        except FileNotFoundError:
+            return False, "Could not run package manager (pkexec/apt/dnf/pacman missing)."
+        except Exception as e:
+            return False, str(e)
 
     @staticmethod
     def _run(cmd: list) -> Optional[str]:
