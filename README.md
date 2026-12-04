@@ -36,7 +36,22 @@ Universal App Runner lets you install and launch applications made for other ope
 
 ## Installation
 
-### From source (recommended while packages are finalized)
+### AppImage (recommended for most users)
+
+1. Download the latest `Universal-App-Runner-x86_64.AppImage` from [Releases](https://github.com/yoshi507/universal-app-runner/releases)
+2. Make it executable: `chmod +x Universal-App-Runner-x86_64.AppImage`
+3. Run it: `./Universal-App-Runner-x86_64.AppImage`
+
+### Debian / Ubuntu / Linux Mint / Pop!_OS
+
+```bash
+sudo dpkg -i universal-app-runner_*.deb
+sudo apt-get install -f   # if needed for dependencies
+```
+
+The `.deb` only pulls in UAR’s runtime (Python + GTK). It does **not** install Wine, Waydroid or Darling automatically.
+
+### From source
 
 ```bash
 git clone https://github.com/yoshi507/universal-app-runner.git
@@ -46,28 +61,26 @@ sudo apt install python3-gi gir1.2-gtk-3.0 libgtk-3-0
 python3 -m src.main
 ```
 
-### Packaging scripts
-
-```bash
-./packaging/build_deb.sh 1.0.0
-./packaging/build_appimage.sh 1.0.0
-```
-
 ## Requirements
 
+**Installed with UAR (the .deb):**
 - Linux (x86_64)
 - Python 3.10+
-- GTK 3 + PyGObject
-- For Windows apps: Wine
-- For Android apps: Waydroid
-- For macOS apps: Darling (experimental)
+- GTK 3 / PyGObject
+
+**Compatibility backends are optional and installed on demand:**
+- Windows apps (`.exe` / `.msi`) → UAR offers to install **Wine** if missing
+- Android apps (`.apk` / …) → UAR offers to install **Waydroid** if missing (kernel/session requirements apply)
+- macOS apps (`.dmg` / `.pkg` / `.app`) → UAR offers **Darling** guidance with an experimental-compatibility warning
+
+UAR never hard-depends on Wine, Waydroid or Darling. Opening a matching installer triggers a clear offer (with admin prompt when packages can be installed via your distro).
 
 ## Quick Start
 
 1. Launch Universal App Runner
 2. Go to **Install** or drag an installer onto the window
 3. Confirm the detected format and backend
-4. Follow any setup prompts for missing backends
+4. If the backend is missing, accept the install offer (or follow the guidance shown)
 5. Launch the application from **My Applications** or your desktop menu
 
 ## Documentation
