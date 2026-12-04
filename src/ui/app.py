@@ -16,6 +16,7 @@ from src.backends.manager import BackendManager
 from src.installers.detector import detect_installer
 from src.integration.desktop import DesktopIntegrator
 from src.system.deps import DependencyChecker
+from src.ui.install_flow import InstallFlowMixin
 
 
 class UniversalAppRunner(Gtk.Application):
@@ -48,7 +49,7 @@ class UniversalAppRunner(Gtk.Application):
         return super().run(argv)
 
 
-class MainWindow(Gtk.ApplicationWindow):
+class MainWindow(InstallFlowMixin, Gtk.ApplicationWindow):
     def __init__(self, app: UniversalAppRunner):
         super().__init__(application=app, title="Universal App Runner")
         self.app = app
@@ -141,19 +142,16 @@ class MainWindow(Gtk.ApplicationWindow):
         subtitle.set_line_wrap(True)
         box.pack_start(subtitle, False, False, 0)
 
-        # Quick actions
         actions = Gtk.Box(spacing=12)
         install_btn = Gtk.Button(label="Install an Application")
         install_btn.connect("clicked", lambda b: self.stack.set_visible_child_name("install"))
         actions.pack_start(install_btn, False, False, 0)
         box.pack_start(actions, False, False, 8)
 
-        # Backend overview
         self.home_backend_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         box.pack_start(Gtk.Label(label="Backend status", xalign=0), False, False, 0)
         box.pack_start(self.home_backend_box, False, False, 0)
 
-        # Recent
         self.home_recent = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         box.pack_start(Gtk.Label(label="Recently installed", xalign=0), False, False, 8)
         box.pack_start(self.home_recent, False, False, 0)
@@ -322,57 +320,6 @@ class MainWindow(Gtk.ApplicationWindow):
             self.start_install(path)
         Gtk.drag_finish(drag_context, True, False, time)
 
-    def start_install(self, path: str):
-        self.stack.set_visible_child_name("install")
-        info = detect_installer(path)
-        self._pending_info = info
-        text = (
-            f"<b>{info.display_name}</b>\n"
-            f"Format: {info.format.value} · Platform: {info.platform}\n"
-            f"Backend: {info.suggested_backend or 'none'}\n"
-            f"Size: {info.size // 1024} KiB\n\n"
-            f"{info.notes}"
-        )
-        self.install_info.set_markup(text)
-        self.install_btn.set_sensitive(info.supported)
-        self._append_log(f"Detected: {info.path}")
-        if not info.supported:
-            self._append_log("This format is not fully supported. See notes above.")
-
-    def on_confirm_install(self, button):
-        info = self._pending_info
-        if not info:
-            return
-        self.install_btn.set_sensitive(False)
-        self.progress.set_fraction(0.05)
-        self.progress.set_text("Starting…")
-
-        def progress_cb(pct, msg):
-            GLib.idle_add(self.progress.set_fraction, pct / 100.0)
-            GLib.idle_add(self.progress.set_text, msg)
-            GLib.idle_add(self._append_log, msg)
-
-        result = self.app.backends.install(info, progress_cb=progress_cb)
-        for line in result.log:
-            self._append_log(line)
-        if result.success and result.record:
-            self.app.db.add(result.record)
-            try:
-                self.app.integrator.create_launcher(result.record)
-            except Exception as e:
-                self._append_log(f"Desktop launcher warning: {e}")
-            self.progress.set_fraction(1.0)
-            self.progress.set_text("Done")
-            self._append_log(result.message)
-            self.refresh_library()
-            self.refresh_home()
-        else:
-            self.progress.set_text("Failed")
-            self._append_log(result.message)
-            if result.error:
-                self._append_log(f"Error: {result.error}")
-        self.install_btn.set_sensitive(True)
-
     def _append_log(self, text: str):
         buf = self.log_view.get_buffer()
         end = buf.get_end_iter()
@@ -390,32 +337,6 @@ class MainWindow(Gtk.ApplicationWindow):
         box.pack_start(self.compat_box, True, True, 0)
         self.refresh_compat()
         return box
-
-    def refresh_compat(self):
-        for c in list(self.compat_box.get_children()):
-            self.compat_box.remove(c)
-        statuses = self.app.backends.status_all()
-        for name, st in statuses.items():
-            frame = Gtk.Frame(label=st.name)
-            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-            v.set_border_width(8)
-            status_lbl = Gtk.Label(label=st.message)
-            status_lbl.set_halign(Gtk.Align.START)
-            v.pack_start(status_lbl, False, False, 0)
-            if st.version:
-                v.pack_start(Gtk.Label(label=f"Version: {st.version}", xalign=0), False, False, 0)
-            for lim in st.limitations:
-                l = Gtk.Label(label=f"• {lim}")
-                l.set_halign(Gtk.Align.START)
-                l.set_line_wrap(True)
-                v.pack_start(l, False, False, 0)
-            if not st.available and st.can_install and st.install_packages:
-                hint = Gtk.Label(label=f"Suggested packages: {', '.join(st.install_packages)}")
-                hint.set_halign(Gtk.Align.START)
-                v.pack_start(hint, False, False, 0)
-            frame.add(v)
-            self.compat_box.pack_start(frame, False, False, 0)
-        self.compat_box.show_all()
 
     def _build_settings(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
