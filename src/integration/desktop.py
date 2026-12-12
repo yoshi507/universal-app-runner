@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 from pathlib import Path
 from typing import Optional
 
 from src.core.config import get_config
 from src.database.db import ApplicationRecord
+from src.system.waydroid_probe import is_package_name
 
 
 class DesktopIntegrator:
@@ -35,7 +37,13 @@ class DesktopIntegrator:
                 wine = shutil.which("wine") or "wine"
                 exec_cmd = f'env WINEPREFIX="{record.wine_prefix}" {wine} "{record.launch_command}"'
             elif record.backend == "waydroid":
-                exec_cmd = f'waydroid app launch "{record.launch_command}"'
+                package = (record.settings or {}).get("package_name") or record.launch_command
+                if is_package_name(package):
+                    exec_cmd = f"waydroid app launch {shlex.quote(package.strip())}"
+                else:
+                    # Package unknown (legacy record): open Android itself
+                    # rather than launching a display name as a package.
+                    exec_cmd = "waydroid show-full-ui"
             else:
                 exec_cmd = record.launch_command or "true"
 

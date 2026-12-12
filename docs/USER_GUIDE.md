@@ -16,7 +16,14 @@ If the needed backend is missing:
 
 Windows installers then open under Wine. You complete the normal Windows installer UI. After that the app appears in **My Applications**.
 
-Android APKs are installed into Waydroid when the container is available.
+Android APKs are installed into Waydroid (`waydroid app install`) and
+recorded by their real package name, so Launch and Uninstall act on the
+right app. If Waydroid is installed but not set up yet, UAR tells you to
+run `sudo waydroid init` once and then `waydroid session start`; if the
+session is merely stopped, UAR tries to start it. Use **Refresh Android
+apps** to import Android apps already in Waydroid, and **Open Android
+UI** for the full Android interface. Split `.xapk`/`.apks` packages are
+refused with an explanation (the Waydroid CLI installs single APKs only).
 
 ## Launching
 
@@ -25,7 +32,7 @@ Android APKs are installed into Waydroid when the container is available.
 
 ## Uninstalling
 
-Use the **Uninstall** button in the library. For Wine apps this removes the dedicated prefix. Confirm before proceeding – data inside the prefix may be deleted.
+Use the **Uninstall** button in the library. For Wine apps this removes the dedicated prefix; for Android apps it runs `waydroid app remove <package>` and checks the app is really gone. If the real uninstall fails, UAR asks before removing just the library entry. Confirm before proceeding – app data may be deleted.
 
 ## Compatibility tab
 

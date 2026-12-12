@@ -24,19 +24,33 @@ class InstallFlowMixin:
             if backend_name == "wine":
                 extra = "\n\n<b>Wine is not installed.</b> UAR can offer to install it when you click Install."
             elif backend_name == "waydroid":
-                extra = "\n\n<b>Waydroid is not installed.</b> UAR can offer to install and guide setup when you click Install."
+                extra = "\n\n<b>Waydroid is not installed.</b> UAR can offer to install it when you click Install, then guide the one-time setup."
             elif backend_name == "darling":
                 extra = (
                     "\n\n<b>Darling is not installed.</b> macOS support is experimental. "
                     "UAR will explain options when you click Install."
                 )
+        elif backend_name == "waydroid" and backend_status is not None:
+            if backend_status.state == "not_initialised":
+                extra = (
+                    "\n\n<b>Waydroid is installed but not initialised yet.</b> "
+                    "Run <tt>sudo waydroid init</tt> once (downloads the Android "
+                    "images), then <tt>waydroid session start</tt>."
+                )
+            elif backend_status.state == "stopped":
+                extra = (
+                    "\n\n<b>Waydroid session is stopped.</b> "
+                    "UAR will try to start it when you click Install."
+                )
+            elif backend_status.state == "running":
+                extra = "\n\n<b>Waydroid session is running.</b>"
 
         text = (
-            f"<b>{info.display_name}</b>\n"
+            f"<b>{GLib.markup_escape_text(info.display_name)}</b>\n"
             f"Format: {info.format.value} · Platform: {info.platform}\n"
             f"Backend: {info.suggested_backend or 'none'}\n"
             f"Size: {info.size // 1024} KiB\n\n"
-            f"{info.notes}"
+            f"{GLib.markup_escape_text(info.notes)}"
             f"{extra}"
         )
         self.install_info.set_markup(text)
@@ -65,6 +79,22 @@ class InstallFlowMixin:
             return
 
         status = backend.status()
+        if backend_name == "waydroid" and status.state == "not_initialised":
+            self._append_log(
+                "Waydroid is installed but not initialised. "
+                "Run: sudo waydroid init, then: waydroid session start"
+            )
+            self._show_msg(
+                "Waydroid not initialised yet",
+                "Waydroid is installed, but its one-time setup has not run.\n\n"
+                "In a terminal, run:\n"
+                "  sudo waydroid init\n"
+                "  waydroid session start\n\n"
+                "Init downloads the Android images and needs a Wayland "
+                "session and a compatible kernel (binder). Then try "
+                "installing the APK again.",
+            )
+            return
         if not status.available:
             ok = self.offer_backend_install(status, for_platform=info.platform)
             if not ok:
@@ -137,6 +167,20 @@ class InstallFlowMixin:
                 l.set_halign(Gtk.Align.START)
                 l.set_line_wrap(True)
                 v.pack_start(l, False, False, 0)
+            for note in st.setup_notes:
+                l = Gtk.Label(label=f"→ {note}")
+                l.set_halign(Gtk.Align.START)
+                l.set_line_wrap(True)
+                v.pack_start(l, False, False, 0)
+            if name == "waydroid" and st.available:
+                actions = Gtk.Box(spacing=8)
+                ui_btn = Gtk.Button(label="Open Android UI")
+                ui_btn.connect("clicked", lambda b: self.open_android_ui())
+                actions.pack_start(ui_btn, False, False, 0)
+                refresh_btn = Gtk.Button(label="Refresh Android apps")
+                refresh_btn.connect("clicked", lambda b: self.refresh_android_apps())
+                actions.pack_start(refresh_btn, False, False, 0)
+                v.pack_start(actions, False, False, 4)
             if not st.available:
                 if st.can_install and st.install_packages:
                     hint = Gtk.Label(label=f"Packages: {', '.join(st.install_packages)}")

@@ -2,7 +2,8 @@
 # Build a simple but valid .deb for Universal App Runner
 set -euo pipefail
 
-VERSION="${1:-1.0.0}"
+VERSION="${1:-1.1.0}"
+VERSION="${VERSION#v}"
 ARCH="amd64"
 PKG_NAME="universal-app-runner"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,7 +20,8 @@ mkdir -p "$BUILD/DEBIAN" \
          "$OUT"
 
 # Copy application
-cp -a "$ROOT/src" "$BUILD/usr/share/$PKG_NAME/"
+cp -r "$ROOT/src" "$BUILD/usr/share/$PKG_NAME/"
+find "$BUILD/usr/share/$PKG_NAME/src" -name __pycache__ -type d -prune -exec rm -rf {} +
 cp "$ROOT/pyproject.toml" "$BUILD/usr/share/$PKG_NAME/" 2>/dev/null || true
 cp "$ROOT/README.md" "$BUILD/usr/share/doc/$PKG_NAME/"
 cp "$ROOT/LICENSE" "$BUILD/usr/share/doc/$PKG_NAME/" 2>/dev/null || true
@@ -89,5 +91,7 @@ fi
 POST
 chmod 755 "$BUILD/DEBIAN/postinst"
 
+find "$BUILD" -type d -exec chmod 755 {} +
+chmod 755 "$BUILD/usr/bin/universal-app-runner" "$BUILD/DEBIAN/postinst"
 dpkg-deb --build "$BUILD" "$OUT/${PKG_NAME}_${VERSION}_${ARCH}.deb"
 echo "Built: $OUT/${PKG_NAME}_${VERSION}_${ARCH}.deb"

@@ -169,7 +169,10 @@ class MainWindow(InstallFlowMixin, Gtk.ApplicationWindow):
         for name, st in statuses.items():
             label = Gtk.Label()
             icon = "✓" if st.available else "✗"
-            label.set_markup(f"{icon} <b>{st.name}</b> — {st.message}")
+            label.set_markup(
+                f"{icon} <b>{GLib.markup_escape_text(st.name)}</b> — "
+                f"{GLib.markup_escape_text(st.message)}"
+            )
             label.set_halign(Gtk.Align.START)
             self.home_backend_box.pack_start(label, False, False, 0)
         self.home_backend_box.show_all()
@@ -192,6 +195,16 @@ class MainWindow(InstallFlowMixin, Gtk.ApplicationWindow):
         self.search_entry.set_placeholder_text("Search applications…")
         self.search_entry.connect("search-changed", lambda e: self.refresh_library())
         header.pack_start(self.search_entry, True, True, 0)
+        refresh_android = Gtk.Button(label="Refresh Android apps")
+        refresh_android.set_tooltip_text(
+            "Import apps already installed in Waydroid, by package name"
+        )
+        refresh_android.connect("clicked", lambda b: self.refresh_android_apps())
+        header.pack_end(refresh_android, False, False, 0)
+        android_ui = Gtk.Button(label="Open Android UI")
+        android_ui.set_tooltip_text("Open the full Android interface (waydroid show-full-ui)")
+        android_ui.connect("clicked", lambda b: self.open_android_ui())
+        header.pack_end(android_ui, False, False, 0)
         box.pack_start(header, False, False, 0)
 
         scrolled = Gtk.ScrolledWindow()
@@ -221,7 +234,14 @@ class MainWindow(InstallFlowMixin, Gtk.ApplicationWindow):
                 hbox = Gtk.Box(spacing=12)
                 hbox.set_border_width(8)
                 name = Gtk.Label()
-                name.set_markup(f"<b>{rec.name}</b>\n{rec.platform} · {rec.backend} · {rec.status}")
+                subtitle = f"{rec.platform} · {rec.backend} · {rec.status}"
+                package = (rec.settings or {}).get("package_name")
+                if rec.backend == "waydroid":
+                    subtitle += f" · {package or 'package unknown'}"
+                name.set_markup(
+                    f"<b>{GLib.markup_escape_text(rec.name)}</b>\n"
+                    f"{GLib.markup_escape_text(subtitle)}"
+                )
                 name.set_halign(Gtk.Align.START)
                 hbox.pack_start(name, True, True, 0)
 
@@ -409,6 +429,13 @@ class MainWindow(InstallFlowMixin, Gtk.ApplicationWindow):
         result = backend.launch(record)
         if result.success:
             self.app.db.record_launch(record.id)
+            if result.error_code:
+                # e.g. direct launch failed and the full Android UI opened
+                # instead, or the package name is unknown: say so plainly.
+                self._show_msg(
+                    "Opened Android UI",
+                    result.message + (f"\n\n{result.error}" if result.error else ""),
+                )
         else:
             self._show_msg("Launch failed", result.message + (f"\n{result.error}" if result.error else ""))
 
@@ -420,21 +447,136 @@ class MainWindow(InstallFlowMixin, Gtk.ApplicationWindow):
             buttons=Gtk.ButtonsType.YES_NO,
             text=f"Uninstall {record.name}?",
         )
-        dialog.format_secondary_text(
-            "This will remove the application from UAR and delete its Wine prefix (if any). "
-            "User data inside the prefix may be lost."
-        )
+        if record.backend == "waydroid":
+            package = (record.settings or {}).get("package_name") or record.launch_command
+            detail = (
+                f"This removes {package or record.name} from Waydroid "
+                "(waydroid app remove) and from your UAR library. "
+                "Android app data for it will be deleted."
+            )
+        else:
+            detail = (
+                "This will remove the application from UAR and delete its Wine prefix (if any). "
+                "User data inside the prefix may be lost."
+            )
+        dialog.format_secondary_text(detail)
         response = dialog.run()
         dialog.destroy()
         if response != Gtk.ResponseType.YES:
             return
         backend = self.app.backends.get(record.backend)
-        if backend:
-            backend.uninstall(record)
+        result = backend.uninstall(record) if backend else None
+        if result is not None and not result.success:
+            # Do not silently drop the library record when the real
+            # uninstall failed; let the user choose library-only removal.
+            dialog = Gtk.MessageDialog(
+                parent=self,
+                flags=0,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.YES_NO,
+                text=f"Could not uninstall {record.name}",
+            )
+            dialog.format_secondary_text(
+                result.message
+                + (f"\n\n{result.error}" if result.error else "")
+                + "\n\nRemove it from the UAR library anyway? "
+                "The app itself will stay installed."
+            )
+            response = dialog.run()
+            dialog.destroy()
+            if response != Gtk.ResponseType.YES:
+                return
         self.app.integrator.remove_launcher(record)
         self.app.db.remove(record.id)
         self.refresh_library()
         self.refresh_home()
+
+    def open_android_ui(self):
+        backend = self.app.backends.get("waydroid")
+        if not backend or not hasattr(backend, "show_full_ui"):
+            self._show_msg("Waydroid unavailable", "The Waydroid backend is not available.")
+            return
+        result = backend.show_full_ui()
+        if not result.success:
+            self._show_msg(
+                "Could not open Android UI",
+                result.message + (f"\n\n{result.error}" if result.error else ""),
+            )
+
+    def refresh_android_apps(self):
+        """Import apps already installed in Waydroid, keyed by package name."""
+        backend = self.app.backends.get("waydroid")
+        if not backend or not hasattr(backend, "list_apps"):
+            self._show_msg("Waydroid unavailable", "The Waydroid backend is not available.")
+            return
+        apps, err = backend.list_apps()
+        if err is not None:
+            self._show_msg(
+                "Could not list Android apps",
+                err.message + (f"\n\n{err.error}" if err.error else ""),
+            )
+            return
+        existing = self.app.db.list_all()
+        by_package = {}
+        legacy_by_name = {}
+        for rec in existing:
+            if rec.backend != "waydroid":
+                continue
+            package = (rec.settings or {}).get("package_name") or rec.launch_command
+            if package and "." in package and " " not in package:
+                by_package[package] = rec
+            else:
+                legacy_by_name[rec.name.strip().lower()] = rec
+        imported = updated = skipped = 0
+        for app in apps:
+            if app.package_name in by_package:
+                skipped += 1
+                continue
+            legacy = legacy_by_name.get(app.name.strip().lower())
+            if legacy is not None:
+                # Repair a legacy display-name record in place.
+                legacy.name = app.name
+                legacy.launch_command = app.package_name
+                legacy.settings = {
+                    **(legacy.settings or {}),
+                    "package_name": app.package_name,
+                    "categories": app.categories,
+                }
+                legacy.notes = f"Android package {app.package_name}, installed via Waydroid."
+                self.app.db.add(legacy)
+                try:
+                    self.app.integrator.create_launcher(legacy)
+                except Exception:
+                    pass
+                updated += 1
+                continue
+            from src.database.db import ApplicationRecord
+            import uuid as _uuid
+
+            record = ApplicationRecord(
+                id=str(_uuid.uuid5(_uuid.NAMESPACE_URL, f"waydroid:{app.package_name}")),
+                name=app.name,
+                platform="android",
+                backend="waydroid",
+                install_path="",
+                launch_command=app.package_name,
+                status="installed",
+                settings={"package_name": app.package_name, "categories": app.categories},
+                notes=f"Android package {app.package_name} (discovered in Waydroid).",
+            )
+            self.app.db.add(record)
+            try:
+                self.app.integrator.create_launcher(record)
+            except Exception:
+                pass
+            imported += 1
+        self.refresh_library()
+        self.refresh_home()
+        self._show_msg(
+            "Android apps refreshed",
+            f"Found {len(apps)} Android app(s) in Waydroid.\n"
+            f"Imported: {imported} · Updated: {updated} · Already in library: {skipped}",
+        )
 
     def _show_msg(self, title, text):
         dialog = Gtk.MessageDialog(

@@ -4,7 +4,8 @@
 # Falls back to a portable directory structure if tools are missing.
 set -euo pipefail
 
-VERSION="${1:-1.0.0}"
+VERSION="${1:-1.1.0}"
+VERSION="${VERSION#v}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/dist"
 APPDIR="$ROOT/packaging/AppDir"
@@ -14,7 +15,8 @@ mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/universal-app-runner" \
          "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/scalable/apps" \
          "$OUT"
 
-cp -a "$ROOT/src" "$APPDIR/usr/share/universal-app-runner/"
+cp -r "$ROOT/src" "$APPDIR/usr/share/universal-app-runner/"
+find "$APPDIR/usr/share/universal-app-runner/src" -name __pycache__ -type d -prune -exec rm -rf {} +
 cp "$ROOT/README.md" "$APPDIR/" 2>/dev/null || true
 
 cat > "$APPDIR/AppRun" << 'RUN'

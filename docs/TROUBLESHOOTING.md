@@ -9,9 +9,12 @@
 
 ## Waydroid / Android
 
-- **Waydroid not found** – Install the package for your distribution. Initial setup usually requires `sudo waydroid init`.
-- **Container not running** – `waydroid session start`. On some systems a full reboot or kernel modules (binder) are required.
-- **APK installs but will not launch** – Check `waydroid app list` for the real package name and update the launch command in UAR if needed. Apps that need Google Play Services often fail.
+- **"Waydroid is not installed"** – Install the package for your distribution (UAR offers this when you open an APK). Then do the one-time setup below.
+- **"Waydroid is installed but not initialised yet"** – The package is there but Android itself is not set up. Run `sudo waydroid init` (downloads the Android images; needs a Wayland session and a compatible kernel with binder), then `waydroid session start`.
+- **"Waydroid session is stopped"** – UAR already tried `waydroid session start` once. Try it in a terminal to see the real error; on some systems a reboot or binder kernel modules are required. Check with `waydroid status` (Session and Container should both say `RUNNING`).
+- **APK installation failed** – UAR shows Waydroid's own error (for example `INSTALL_FAILED_...`). Common causes: the app needs Google Play Services, native ARM code, or a newer Android version than your Waydroid image.
+- **APK installs but will not launch / package unknown** – UAR opens the full Android UI as a fallback and says so. Use **Refresh Android apps** in the library to import the app by its real package name from `waydroid app list`.
+- **`.xapk` / `.apks` refused** – These are split packages; `waydroid app install` only accepts a single `.apk`. Extract the base APK or install from an app store inside Waydroid.
 
 ## Darling / macOS
 

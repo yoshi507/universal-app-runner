@@ -17,7 +17,7 @@ Universal App Runner lets you install and launch applications made for other ope
 | Platform | Formats | Backend | Status |
 |----------|---------|---------|--------|
 | Windows | `.exe`, `.msi` | Wine (primary), Proton (optional) | Implemented |
-| Android | `.apk`, `.xapk`, `.apks` | Waydroid | Detection + setup guidance (full install requires Waydroid) |
+| Android | `.apk` (`.xapk`/`.apks` split packages are refused with an explanation) | Waydroid | Implemented: install, list, launch and uninstall by package name, full-Android-UI fallback (requires an initialised Waydroid) |
 | macOS | `.app`, `.dmg`, `.pkg` | Darling | Detection + limitations clearly shown (Darling is incomplete) |
 
 **Honesty note:** Not every Windows, Android or macOS application will work. UAR makes the process as seamless as possible and clearly reports what is and is not supported.
@@ -29,7 +29,8 @@ Universal App Runner lets you install and launch applications made for other ope
 - Isolated Wine prefixes per Windows application
 - Desktop integration (`.desktop` files, icons, menu entries)
 - Persistent application library (SQLite)
-- Backend status detection and guided setup
+- Backend status detection and guided setup (including distinct Waydroid not-installed / not-initialised / session-stopped states)
+- Android apps imported from Waydroid by package name ("Refresh Android apps")
 - Distribution-aware dependency installation (APT, DNF, Pacman)
 - Low resource usage – suitable for older machines
 - AppImage and Debian package releases

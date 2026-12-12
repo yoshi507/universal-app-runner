@@ -19,6 +19,13 @@ class BackendResult:
     record: Optional[ApplicationRecord] = None
     log: List[str] = field(default_factory=list)
     error: Optional[str] = None
+    #: Machine-readable reason, e.g. "waydroid_absent",
+    #: "waydroid_not_initialised", "waydroid_session_stopped",
+    #: "install_failed", "launch_failed_fallback_full_ui".  Lets the UI
+    #: react to distinct states instead of parsing message text.
+    error_code: Optional[str] = None
+    #: Optional structured payload (e.g. discovered apps).
+    data: Any = None
 
 
 class Backend(ABC):

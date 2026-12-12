@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 
 APP_NAME = "universal-app-runner"
 APP_ID = "com.universalapprunner.UAR"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 def _xdg(env: str, default: str) -> Path:
     return Path(os.environ.get(env, default)).expanduser()

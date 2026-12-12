@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from .distro import DistroFamily, detect_distribution, get_package_manager
+from .waydroid_probe import WaydroidState, is_initialised, parse_status_output
 
 
 @dataclass
@@ -23,6 +24,9 @@ class BackendStatus:
     install_packages: List[str] = field(default_factory=list)
     limitations: List[str] = field(default_factory=list)
     setup_notes: List[str] = field(default_factory=list)
+    #: Distinct backend state where applicable, e.g. Waydroid
+    #: "absent" / "not_initialised" / "stopped" / "running" / "unknown".
+    state: str = ""
 
 
 class DependencyChecker:
@@ -101,15 +105,41 @@ class DependencyChecker:
                     "After install you may need: sudo waydroid init",
                     "Then: waydroid session start",
                 ],
+                state=WaydroidState.ABSENT.value,
             )
-        version = self._run_version([waydroid, "--version"]) or self._run_version([waydroid, "status"])
+        version = self._run_version([waydroid, "--version"])
         status_out = self._run([waydroid, "status"]) or ""
-        running = "RUNNING" in status_out.upper() or "Container: RUNNING" in status_out
-        msg = f"Waydroid {version or 'found'}"
-        if not running:
-            msg += " (container not running)"
+        state = parse_status_output(status_out)
+        if state is WaydroidState.UNKNOWN and not is_initialised():
+            state = WaydroidState.NOT_INITIALISED
+        elif state is WaydroidState.STOPPED and not is_initialised():
+            # `waydroid status` can report STOPPED before init has ever run;
+            # the missing init markers are the honest distinction.
+            state = WaydroidState.NOT_INITIALISED
+
+        base = f"Waydroid {version or 'found'}"
+        if state is WaydroidState.RUNNING:
+            msg, notes = f"{base} (session running)", []
+        elif state is WaydroidState.NOT_INITIALISED:
+            msg = f"{base} (not initialised yet)"
+            notes = [
+                "First-time setup: sudo waydroid init",
+                "Then start the session: waydroid session start",
+                "Waydroid needs a Wayland session and a compatible kernel (binder).",
+            ]
+        elif state is WaydroidState.STOPPED:
+            msg = f"{base} (session stopped)"
+            notes = ["Start the session: waydroid session start"]
+        else:
+            msg = f"{base} (status unclear: {status_out.splitlines()[0][:80] if status_out else 'no output'})"
+            notes = [
+                "Check manually: waydroid status",
+                "First-time setup may require: sudo waydroid init",
+            ]
         return BackendStatus(
             name="Waydroid",
+            # The binary is present, so UAR must not offer to reinstall the
+            # package; the backend reports not-initialised/stopped itself.
             available=True,
             version=version,
             path=waydroid,
@@ -118,10 +148,8 @@ class DependencyChecker:
                 "Kernel and session requirements apply.",
                 "Some APKs (especially with native code or Google services) may fail.",
             ],
-            setup_notes=[] if running else [
-                "Start the session: waydroid session start",
-                "First-time setup may require: sudo waydroid init",
-            ],
+            setup_notes=notes,
+            state=state.value,
         )
 
     def check_darling(self) -> BackendStatus:
