@@ -1,5 +1,5 @@
 # Core runtime (prefer system packages on Linux)
 # PyGObject / GTK3 provided by distro: python3-gi, gir1.2-gtk-3.0
 # Optional for development/testing:
-pytest>=9.0
+pytest>=9.2.0
 pytest-cov>=7.0
