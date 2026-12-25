@@ -39,9 +39,9 @@ Universal App Runner lets you install and launch applications made for other ope
 
 ### AppImage (recommended for most users)
 
-1. Download the latest `Universal-App-Runner-x86_64.AppImage` from [Releases](https://github.com/yoshi507/universal-app-runner/releases)
-2. Make it executable: `chmod +x Universal-App-Runner-x86_64.AppImage`
-3. Run it: `./Universal-App-Runner-x86_64.AppImage`
+1. Download the AppImage for your architecture from [Releases](https://github.com/yoshi507/universal-app-runner/releases) — `Universal-App-Runner-<version>-x86_64.AppImage`, or `...-aarch64.AppImage` on ARM64 / Raspberry Pi (64-bit OS)
+2. Make it executable: `chmod +x Universal-App-Runner-*.AppImage`
+3. Run it: `./Universal-App-Runner-*.AppImage`
 
 ### Debian / Ubuntu / Linux Mint / Pop!_OS
 
@@ -50,7 +50,7 @@ sudo dpkg -i universal-app-runner_*.deb
 sudo apt-get install -f   # if needed for dependencies
 ```
 
-The `.deb` only pulls in UAR’s runtime (Python + GTK). It does **not** install Wine, Waydroid or Darling automatically.
+The `.deb` only pulls in UAR’s runtime (Python + GTK). It does **not** install Wine, Waydroid or Darling automatically. UAR is pure Python, so the `.deb` is `Architecture: all` — the **same file installs on x86_64 and ARM64** (Raspberry Pi).
 
 ### From source
 
@@ -65,7 +65,7 @@ python3 -m src.main
 ## Requirements
 
 **Installed with UAR (the .deb):**
-- Linux (x86_64)
+- Linux (x86_64 or ARM64 / Raspberry Pi)
 - Python 3.10+
 - GTK 3 / PyGObject
 
@@ -92,6 +92,13 @@ UAR never hard-depends on Wine, Waydroid or Darling. Opening a matching installe
 - [Backend Details](docs/BACKENDS.md)
 
 ## Limitations
+
+- **On ARM64 (Raspberry Pi):** UAR itself runs natively. Waydroid is
+  the best fit — Android apps are usually ARM-native. Wine on ARM64
+  runs ARM Windows binaries; ordinary x86 Windows apps need an
+  emulator layer (e.g. box64) which UAR does not bundle, so most
+  `.exe`s will not run on a Pi. Darling targets x86 macOS apps and
+  does not run them on ARM64.
 
 - Darling does not provide complete macOS compatibility. Many apps will not run.
 - Waydroid requires specific kernel modules and a supported session.

@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
   release:
@@ -13,7 +14,11 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - name: Set up Python
@@ -30,32 +35,67 @@ jobs:
         run: pytest tests/ -v --cov=src --cov-report=term-missing
 
   package:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     needs: test
     if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
       - name: Install packaging tools
-        run: sudo apt-get update && sudo apt-get install -y dpkg-dev
-      - name: Build deb
+        run: sudo apt-get update && sudo apt-get install -y dpkg-dev libfuse2t64 file || sudo apt-get install -y dpkg-dev libfuse2 file
+      - name: 'Build deb (Architecture: all, amd64 + arm64)'
         run: bash packaging/build_deb.sh ${{ github.ref_name }}
-      - name: Build AppImage (portable fallback)
+      - name: Build AppImage (native arch)
         run: bash packaging/build_appimage.sh ${{ github.ref_name }}
-      - name: Generate checksums
+      - name: Verify packages
         run: |
-          cd dist
-          sha256sum * > SHA256SUMS
-          cat SHA256SUMS
-          ls -la
+          set -euo pipefail
+          DEB="$(ls dist/*.deb)"
+          test "$(dpkg-deb -f "$DEB" Architecture)" = "all"
+          APPIMAGE="$(ls dist/*.AppImage)"
+          file "$APPIMAGE"
+          case "$(uname -m)" in
+            x86_64) echo "$APPIMAGE" | grep -q x86_64 ;;
+            aarch64) echo "$APPIMAGE" | grep -q aarch64 ;;
+          esac
+          ls -lh dist/
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: packages
+          name: packages-${{ matrix.os }}
           path: dist/
-      - name: Attach packages to the release
-        if: github.event_name == 'release'
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {pattern: packages-*, path: dist, merge-multiple: true}
+      - name: Checksums
+        run: |
+          cd dist
+          # The _all.deb is built identically on both runners; keep one.
+          ls -lh
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Publish / attach to release
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.ref_name }}" dist/* --clobber
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.ref_name }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "Universal App Runner $TAG" \
+              --notes "Linux x86_64 + ARM64 (Raspberry Pi / arm64 Debian/Ubuntu). The .deb is Architecture: all (pure Python/GTK) and installs on both; AppImages are per-architecture (x86_64 / aarch64). On ARM64, Waydroid runs Android apps natively; Wine runs ARM Windows binaries (x86 Windows apps need emulation such as box64, not bundled); Darling/macOS x86 apps do not run on ARM64."
+          fi

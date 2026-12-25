@@ -2,9 +2,11 @@
 # Build a simple but valid .deb for Universal App Runner
 set -euo pipefail
 
-VERSION="${1:-1.1.0}"
+VERSION="${1:-1.1.1}"
 VERSION="${VERSION#v}"
-ARCH="amd64"
+# Pure Python/GTK — no compiled code, so the deb is architecture-
+# independent and installs on amd64 and arm64 (Raspberry Pi) alike.
+ARCH="all"
 PKG_NAME="universal-app-runner"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$ROOT/packaging/deb-build"
@@ -66,7 +68,7 @@ Section: utils
 Priority: optional
 Architecture: $ARCH
 Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-3.0, libgtk-3-0
-Suggests: wine, wine64, winetricks, waydroid
+Suggests: wine, winetricks, waydroid
 Maintainer: Universal App Runner contributors <noreply@example.com>
 Description: Universal App Runner - compatibility application manager
  Unified platform for installing and launching Windows (Wine),

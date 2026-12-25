@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.1.1] – 2026-12-25
+
+### Added
+- Linux ARM64 support (Raspberry Pi / arm64 Debian/Ubuntu). UAR is
+  pure Python/GTK, so the `.deb` is now correctly
+  `Architecture: all` (was mislabelled `amd64`) and the same file
+  installs on both architectures.
+- Per-architecture AppImages (`x86_64` and `aarch64`), built on
+  native runners; tests run in CI on x86_64 and arm64, and package
+  architecture is asserted in CI.
+- Honest ARM64 backend notes: Waydroid/Android is ARM-native;
+  Wine on ARM64 only runs ARM Windows binaries (x86 `.exe`s need
+  emulation like box64, not bundled); Darling/x86 macOS apps do
+  not run on ARM64.
+- Release CI fixed to actually trigger on version tags and publish
+  both architectures' packages. Not yet hardware-tested on a Pi.
+
 ## [1.1.0] – 2026-12-12
 
 ### Added
